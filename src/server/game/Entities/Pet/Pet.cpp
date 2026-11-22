@@ -497,6 +497,14 @@ void Pet::SavePetToDB(PetSaveMode mode)
             trans->Append(stmt);
         }
 
+        if (!owner->GetPetStable()->CurrentPet ||
+            owner->GetPetStable()->CurrentPet->PetNumber != m_charmInfo->GetPetNumber())
+        {
+            TC_LOG_ERROR("entities.pet", "SavePetToDB: pet %u owner %s CurrentPet mismatch, skip save.",
+                m_charmInfo->GetPetNumber(), owner->GetGUID().ToString().c_str());
+            return;
+        }
+
         // save pet
         std::string actionBar = GenerateActionBarData();
 
