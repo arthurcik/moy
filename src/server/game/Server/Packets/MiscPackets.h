@@ -581,7 +581,7 @@ namespace WorldPackets
 
         struct PhaseShiftDataPhase
         {
-            uint32 PhaseFlags = 0;
+            uint8 PhaseFlags = 0;
             uint16 Id = 0;
         };
 
@@ -1016,7 +1016,7 @@ namespace WorldPackets
         class DisplayToast final : public ServerPacket
         {
         public:
-            explicit DisplayToast() : ServerPacket(SMSG_DISPLAY_TOAST) { }
+            explicit DisplayToast();
 
             WorldPacket const* Write() override;
 

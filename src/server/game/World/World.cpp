@@ -1242,6 +1242,7 @@ bool World::SetInitialWorldSettings()
 
     ///- Initialize the random number generator
     srand((unsigned int)GameTime::GetGameTime());
+    PreloadPseudoRandomDistributionChances();
 
     ///- Initialize detour memory management
     dtAllocSetCustom(dtCustomAlloc, dtCustomFree);
@@ -1634,6 +1635,9 @@ bool World::SetInitialWorldSettings()
     TC_LOG_INFO("server.loading", "Loading Vehicle Seat Addon Data...");
     sObjectMgr->LoadVehicleSeatAddon();                         // must be after loading DBC
 
+    TC_LOG_INFO("server.loading", "Loading Summon Properties Addon Data...");
+    sObjectMgr->LoadSummonPropertiesAddon();                    // must be after loading DBC
+
     TC_LOG_INFO("server.loading", "Loading SpellArea Data...");                // must be after quest load
     sSpellMgr->LoadSpellAreas();
 
@@ -1829,6 +1833,9 @@ bool World::SetInitialWorldSettings()
 
     TC_LOG_INFO("server.loading", "Loading Gossip menu addon...");
     sObjectMgr->LoadGossipMenuAddon();
+
+    TC_LOG_INFO("server.loading", "Loading Gossip menu options addon...");
+    sObjectMgr->LoadGossipMenuItemsAddon();
 
     TC_LOG_INFO("server.loading", "Loading Creature Template Gossip...");
     sObjectMgr->LoadCreatureTemplateGossip();

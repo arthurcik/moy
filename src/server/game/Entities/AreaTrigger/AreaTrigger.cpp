@@ -336,7 +336,26 @@ bool AreaTrigger::Create(AreaTriggerCreatePropertiesId areaTriggerCreateProperti
     }
 
     if (caster)
+    {
         caster->_RegisterAreaTrigger(this);
+        if (spellInfo && GetCreateProperties()->MaxSummons)
+        {
+            int32 maxSummons = *GetCreateProperties()->MaxSummons;
+            if (Player* spellModOwner = caster->GetSpellModOwner())
+                spellModOwner->ApplySpellMod(spellInfo, SpellModOp::AreaTriggerMaxSummons, maxSummons, spell);
+
+            std::vector<AreaTrigger*> areaTriggers = caster->GetAreaTriggers([createProperties = GetCreateProperties()](AreaTrigger const* at)
+            {
+                return at->GetCreateProperties() == createProperties;
+            });
+            if (std::ssize(areaTriggers) > maxSummons)
+            {
+                AreaTrigger* oldestAreaTriggger = std::ranges::min(areaTriggers, std::ranges::less(),
+                    [](AreaTrigger const* at) { return *at->m_areaTriggerData->CreationTime; });
+                oldestAreaTriggger->Remove();
+            }
+        }
+    }
 
     _ai->OnCreate(spell);
 
@@ -979,23 +998,30 @@ void AreaTrigger::SearchUnitInBoundedPlane(UF::AreaTriggerBoundedPlane const& bo
 #endif
 }
 
-void AreaTrigger::HandleUnitEnterExit(std::vector<Unit*> const& newTargetList, AreaTriggerExitReason exitMode)
+void AreaTrigger::HandleUnitEnterExit(std::span<Unit*> targetList, AreaTriggerExitReason exitMode)
 {
     GuidUnorderedSet exitUnits(std::move(_insideUnits));
 
     std::vector<Unit*> enteringUnits;
 
-    for (Unit* unit : newTargetList)
+    for (Unit* unit : targetList)
     {
-        if (exitUnits.erase(unit->GetGUID()) == 0) // erase(key_type) returns number of elements erased
+        if (auto existingUnit = exitUnits.extract(unit->GetGUID()))
+            _insideUnits.insert(std::move(existingUnit)); // unit was already in areatrigger
+        else
             enteringUnits.push_back(unit);
-
-        _insideUnits.insert(unit->GetGUID());
     }
 
+    std::ptrdiff_t enteringUnitsEnd = std::ssize(enteringUnits);
+    if (GetCreateProperties()->MaxUnits)
+        enteringUnitsEnd = std::min(*GetCreateProperties()->MaxUnits - std::ssize(_insideUnits), enteringUnitsEnd);
+
+    for (std::ptrdiff_t i = 0; i < enteringUnitsEnd; ++i)
+        _insideUnits.insert(enteringUnits[i]->GetGUID());
+
     // Handle after _insideUnits have been reinserted so we can use GetInsideUnits() in hooks
-    for (Unit* unit : enteringUnits)
-        HandleUnitEnter(unit);
+    for (std::ptrdiff_t i = 0; i < enteringUnitsEnd; ++i)
+        HandleUnitEnter(enteringUnits[i]);
 
     for (ObjectGuid const& exitUnitGuid : exitUnits)
         if (Unit* leavingUnit = ObjectAccessor::GetUnit(*this, exitUnitGuid))
@@ -1191,7 +1217,7 @@ void AreaTrigger::UpdatePolygonVertices()
     UF::AreaTriggerPolygon const* shape = m_areaTriggerData->ShapeData.Get<UF::AreaTriggerPolygon>();
 
     // No need to recalculate, orientation didn't change
-    if (_verticesUpdatePreviousRotation == _rotation && shape->VerticesTarget.empty())
+    if (!_polygonVertices.empty() && _verticesUpdatePreviousRotation == _rotation && shape->VerticesTarget.empty())
         return;
 
     _polygonVertices.assign(shape->Vertices.begin(), shape->Vertices.end());
@@ -1458,7 +1484,7 @@ AreaTrigger::MovementUpdateLocalResult AreaTrigger::CalculateLocalPositionAndRot
     return result;
 }
 
-void AreaTrigger::InitSplineOffsets(std::vector<Position> const& offsets, Optional<float> overrideSpeed /*= {}*/, Optional<bool> speedIsTimeInSeconds /*= {}*/)
+void AreaTrigger::InitSplineOffsets(std::span<Position const> offsets, Optional<float> overrideSpeed /*= {}*/, Optional<bool> speedIsTimeInSeconds /*= {}*/)
 {
     float angleSin = std::sin(GetOrientation());
     float angleCos = std::cos(GetOrientation());
@@ -1480,7 +1506,7 @@ void AreaTrigger::InitSplineOffsets(std::vector<Position> const& offsets, Option
     InitSplines(rotatedPoints, overrideSpeed, speedIsTimeInSeconds);
 }
 
-void AreaTrigger::InitSplines(std::vector<G3D::Vector3> const& splinePoints, Optional<float> overrideSpeed /*= {}*/, Optional<bool> speedIsTimeInSeconds /*= {}*/)
+void AreaTrigger::InitSplines(std::span<G3D::Vector3 const> splinePoints, Optional<float> overrideSpeed /*= {}*/, Optional<bool> speedIsTimeInSeconds /*= {}*/)
 {
     if (splinePoints.size() < 2)
         return;
