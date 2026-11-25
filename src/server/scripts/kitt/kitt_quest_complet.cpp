@@ -129,8 +129,8 @@ public:
             CompleteObjectiveForKitt(player, obj, questId, g_RepQuests);
 
         player->CompleteQuest(questId);
-        player->SendQuestComplete(questId);
-        player->RewardQuest(quest, LootItemType::Item, 0, player, false);
+        //player->SendQuestComplete(questId);
+        //player->RewardQuest(quest, LootItemType::Item, 0, player, false);
 
         TC_LOG_INFO("server.loading", "Quest: {} auto-completat (Rep: {})",
             questId, g_RepQuests.count(questId) ? "ON" : "OFF");
