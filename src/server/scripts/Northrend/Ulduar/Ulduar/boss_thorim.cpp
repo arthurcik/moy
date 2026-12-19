@@ -890,12 +890,12 @@ class boss_thorim : public CreatureScript
 
                     for (Creature* bunny : triggers)
                     {
-                        // Calcul?m unghiul matematic folosind func?ia global? atan2 din C++ între bunny ?i centru
+                        // Calculam unghiul matematic folosind functia globala atan2 din C++ intre bunny si centru
                         float angle = std::atan2(centerCharY - bunny->GetPositionY(), centerCharX - bunny->GetPositionX());
 
                         float x = centerCharX + spawnRadius * std::cos(angle);
                         float y = centerCharY + spawnRadius * std::sin(angle);
-                        float orientation = angle + M_PI; // Întors spre interiorul arenei
+                        float orientation = angle + M_PI; // Intors spre interiorul arenei
 
                         me->SummonCreature(StaticThorimTrashInfo[6 + 3].Entry, x, y, arenaFloorZ, orientation, TEMPSUMMON_CORPSE_TIMED_DESPAWN, 3s);
                     }
