@@ -323,6 +323,8 @@ Creature* Transport::CreateNPCPassenger(ObjectGuid::LowType guid, CreatureData c
         return nullptr;
     }
 
+    ASSERT(data);
+
     float x, y, z, o;
     data->spawnPoint.GetPosition(x, y, z, o);
 
