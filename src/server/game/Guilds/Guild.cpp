@@ -21,6 +21,7 @@
 #include "CalendarMgr.h"
 #include "CalendarPackets.h"
 #include "CharacterCache.h"
+#include "Chat.h"
 #include "ChatPackets.h"
 #include "Config.h"
 #include "DatabaseEnv.h"

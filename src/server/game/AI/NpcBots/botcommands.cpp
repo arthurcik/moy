@@ -4273,11 +4273,11 @@ public:
         // find usable spell
         ItemTemplate const* itemtemplate = item->GetTemplate();
         uint32 spellId = 0;
-        for (auto const& itemspell : itemtemplate->Spells)
+        for (auto const& itemspell : itemtemplate->Effects)
         {
-            if (itemspell.SpellId > 0 && itemspell.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE)
+            if (itemspell.SpellID > 0 && itemspell.TriggerType == ITEM_SPELLTRIGGER_ON_USE)
             {
-                spellId = itemspell.SpellId;
+                spellId = itemspell.SpellID;
                 break;
             }
         }
@@ -4341,7 +4341,7 @@ public:
         Spell* spell = new Spell(player, spellInfo, TRIGGERED_NONE);
         spell->m_CastItem = item;
         spell->m_cast_count = 1;
-        spell->m_glyphIndex = 0;
+        spell->m_misc.GlyphSlot = 0;
         spell->prepare(targets);
 
         return true;

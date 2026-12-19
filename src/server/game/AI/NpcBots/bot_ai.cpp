@@ -571,7 +571,7 @@ void bot_ai::CheckOwnerExpiry()
         //send all items back
         CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_NPCBOT_EQUIP_BY_ITEM_INSTANCE);
         //        0            1                2      3         4        5      6             7                 8           9           10    11    12         13
-        //"SELECT creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, playedTime, text, guid, itemEntry, owner_guid "
+        // SELECT guid, itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, ... text, owner_guid
         //  "FROM item_instance WHERE guid IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", CONNECTION_SYNCH
 
         for (uint8 i = 0; i != BOT_INVENTORY_SIZE; ++i)
@@ -585,8 +585,8 @@ void bot_ai::CheckOwnerExpiry()
             do
             {
                 Field* fields2 = iiresult->Fetch();
-                uint32 itemGuidLow = fields2[11].GetUInt32();
-                uint32 itemId = fields2[12].GetUInt32();
+                uint32 itemGuidLow = fields2[0].GetUInt32();
+                uint32 itemId = fields2[1].GetUInt32();
                 uint8 item_idx = std::numeric_limits<uint8>::max();
 
                 for (uint8 i = 0; i != BOT_INVENTORY_SIZE; ++i)
@@ -2656,15 +2656,15 @@ void bot_ai::SetStats(bool force)
     }
 
     atpower *= ap_mod;
-    me->SetStatFlatModifier(UNIT_MOD_ATTACK_POWER, BASE_VALUE, atpower);
-
+    me->SetAttackPower(int32(atpower));
     me->UpdateAttackPowerAndDamage();
+
     if (_botclass == BOT_CLASS_WARRIOR || _botclass == BOT_CLASS_HUNTER || _botclass == BOT_CLASS_ROGUE ||
         _botclass == BOT_CLASS_MAGE || _botclass == BOT_CLASS_PRIEST || _botclass == BOT_CLASS_WARLOCK ||
         _botclass == BOT_CLASS_DARK_RANGER || _botclass == BOT_CLASS_SEA_WITCH)
     {
-        atpower += _getTotalBotStat(BOT_STAT_MOD_RANGED_ATTACK_POWER) * ap_mod;
-        me->SetStatFlatModifier(UNIT_MOD_ATTACK_POWER_RANGED, BASE_VALUE, atpower);
+        float rangedPower = atpower + _getTotalBotStat(BOT_STAT_MOD_RANGED_ATTACK_POWER) * ap_mod;
+        me->SetRangedAttackPower(int32(rangedPower));
         me->UpdateAttackPowerAndDamage(true);
     }
 
@@ -3466,7 +3466,7 @@ void bot_ai::SetStats(bool force)
             //from wands
             for (uint8 i = BOT_SLOT_MAINHAND; i <= BOT_SLOT_OFFHAND; ++i)
                 if (ItemTemplate const* proto = _equips[i] ? _equips[i]->GetTemplate() : nullptr)
-                    value += proto->getDPS() * 1.35f;
+                    value += proto->GetDPS() * 1.35f;
         }
         if (_botclass == BOT_CLASS_ARCHMAGE)
         {
@@ -6606,9 +6606,9 @@ bool bot_ai::IsUsableItem(Item const* item)
 {
     if (ItemTemplate const* proto = item->GetTemplate())
     {
-        for (auto const& itemSpell : proto->Spells)
+        for (auto const& itemSpell : proto->Effects)
         {
-            if (itemSpell.SpellId != 0 && itemSpell.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE)
+            if (itemSpell.SpellID != 0 && itemSpell.TriggerType == ITEM_SPELLTRIGGER_ON_USE)
                 return true;
         }
     }
@@ -6622,10 +6622,10 @@ uint32 bot_ai::GetItemSpellCooldown(uint32 spellId) const
         if (item && IsUsableItem(item))
         {
             ItemTemplate const* proto = item->GetTemplate();
-            for (auto const& itemSpell : proto->Spells)
+            for (auto const& itemSpell : proto->Effects)
             {
-                if (itemSpell.SpellId == decltype(itemSpell.SpellId)(spellId))
-                    return itemSpell.SpellCooldown;
+                if (itemSpell.SpellID == decltype(itemSpell.SpellID)(spellId))
+                    return itemSpell.CoolDownMSec;
             }
         }
     }
@@ -6647,14 +6647,14 @@ void bot_ai::CheckUsableItems(uint32 diff)
             {
                 bool is_spell_ready = false;
                 uint32 firstItemSpellId = 0;
-                for (auto const& itemSpell : item->GetTemplate()->Spells)
+                for (auto const& itemSpell : item->GetTemplate()->Effects)
                 {
-                    if (itemSpell.SpellId > 0 && itemSpell.SpellTrigger == ITEM_SPELLTRIGGER_ON_USE)
+                    if (itemSpell.SpellID > 0 && itemSpell.TriggerType == ITEM_SPELLTRIGGER_ON_USE)
                     {
                         if (firstItemSpellId == 0)
-                            firstItemSpellId = itemSpell.SpellId;
+                            firstItemSpellId = itemSpell.SpellID;
 
-                        if (IsSpellReady(itemSpell.SpellId, diff, false))
+                        if (IsSpellReady(itemSpell.SpellID, diff, false))
                             is_spell_ready = true;
                         else
                         {
@@ -10806,7 +10806,7 @@ bool bot_ai::OnGossipSelect(Player* player, Creature* creature/* == me*/, uint32
                 {
                     ItemTemplate const* proto = item->GetTemplate();
                     // Learning (483 / 55884)
-                    if (proto->Spells[0].SpellId == 483 || proto->Spells[0].SpellId == 55884)
+                    if (proto->Effects[0].SpellID == 483 || proto->Effects[0].SpellID == 55884)
                         break;
 
                     // cast item spell
@@ -10836,11 +10836,11 @@ bool bot_ai::OnGossipSelect(Player* player, Creature* creature/* == me*/, uint32
                         proto->RequiredSkill == 0 && proto->RequiredSpell == 0 && bot->GetLevel() >= proto->RequiredLevel))
                         return false;
                     bool has_spell = false;
-                    for (auto const& ispell: proto->Spells)
+                    for (auto const& ispell: proto->Effects)
                     {
-                        if (ispell.SpellId != 0)
+                        if (ispell.SpellID != 0)
                         {
-                            if (SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(ispell.SpellId))
+                            if (SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(ispell.SpellID))
                             {
                                 if (spellInfo->IsPassive())
                                     continue;
@@ -11021,7 +11021,7 @@ bool bot_ai::OnGossipSelect(Player* player, Creature* creature/* == me*/, uint32
                         str += BotMgr::GetNpcBotCostStr(player->GetLevel(), _botclass);
                         str += ")!";
                         ch.SendSysMessage(str);
-                        player->SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, 0, 0, 0);
+                        player->SendBuyError(BUY_ERR_NOT_ENOUGHT_MONEY, nullptr, 0);
                         BotSay("...", player);
                         break;
                     }
@@ -13798,7 +13798,7 @@ void bot_ai::ApplyItemBonuses(uint8 slot)
     if (ssd && ssd_level > ssd->Maxlevel)
         ssd_level = ssd->Maxlevel;
 
-    ScalingStatValuesEntry const* ssv = proto->ScalingStatValue ? sScalingStatValuesStore.LookupEntry(ssd_level) : nullptr;
+    ScalingStatValuesEntry const* ssv = proto->GetScalingStatValue() ? sScalingStatValuesStore.LookupEntry(ssd_level) : nullptr;
 
     for (uint8 i = 0; i != MAX_ITEM_PROTO_STATS; ++i)
     {
@@ -13809,7 +13809,7 @@ void bot_ai::ApplyItemBonuses(uint8 slot)
             if (ssd->StatID[i] < 0)
                 continue;
             statType = ssd->StatID[i];
-            val = (ssv->getssdMultiplier(proto->ScalingStatValue) * ssd->Bonus[i]) / 10000;
+            val = (ssv->getssdMultiplier(proto->GetScalingStatValue()) * ssd->Bonus[i]) / 10000;
         }
         else
         {
@@ -13840,11 +13840,11 @@ void bot_ai::ApplyItemBonuses(uint8 slot)
     {
         if (ssv)
         {
-            int32 extraDPS = ssv->getDPSMod(proto->ScalingStatValue);
+            int32 extraDPS = ssv->getDPSMod(proto->GetScalingStatValue());
             if (extraDPS)
             {
                 float average = extraDPS * proto->Delay / 1000.0f;
-                float mod = ssv->isTwoHand(proto->ScalingStatValue) ? 0.2f : 0.3f;
+                float mod = ssv->isTwoHand(proto->GetScalingStatValue()) ? 0.2f : 0.3f;
 
                 _stats[slot][BOT_STAT_MOD_DAMAGE_MIN] += (1.0f - mod) * average;
                 _stats[slot][BOT_STAT_MOD_DAMAGE_MAX] += (1.0f + mod) * average;
@@ -13863,8 +13863,8 @@ void bot_ai::ApplyItemBonuses(uint8 slot)
 
             if (ssv)
             {
-                dpsMod = ssv->getDPSMod(proto->ScalingStatValue);
-                feral_bonus += ssv->getFeralBonus(proto->ScalingStatValue);
+                dpsMod = ssv->getDPSMod(proto->GetScalingStatValue());
+                feral_bonus += ssv->getFeralBonus(proto->GetScalingStatValue());
             }
 
             feral_bonus += proto->getFeralBonus(dpsMod);
@@ -14148,17 +14148,17 @@ void bot_ai::ApplyItemEquipSpells(Item* item, bool apply)
 
     for (uint8 i = 0; i != MAX_ITEM_PROTO_SPELLS; ++i)
     {
-        _Spell const& spellData = proto->Spells[i];
+        ItemEffect const& spellData = proto->Effects[i];
 
-        if (!spellData.SpellId)
+        if (!spellData.SpellID)
             continue;
 
         // wrong triggering type
-        if (apply && spellData.SpellTrigger != ITEM_SPELLTRIGGER_ON_EQUIP)
+        if (apply && spellData.TriggerType != ITEM_SPELLTRIGGER_ON_EQUIP)
             continue;
 
         // check if it is valid spell
-        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellData.SpellId);
+        SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellData.SpellID);
         if (!spellInfo)
             continue;
 
@@ -14744,7 +14744,7 @@ float bot_ai::_getItemGearStatScore(ItemTemplate const* iproto, uint8 forslot, I
     if (ssd && ssd_level > ssd->Maxlevel)
         ssd_level = ssd->Maxlevel;
 
-    ScalingStatValuesEntry const* ssv = proto->ScalingStatValue ? sScalingStatValuesStore.LookupEntry(ssd_level) : NULL;
+    ScalingStatValuesEntry const* ssv = proto->GetScalingStatValue() ? sScalingStatValuesStore.LookupEntry(ssd_level) : NULL;
 
     for (uint8 i = 0; i != MAX_ITEM_PROTO_STATS; ++i)
     {
@@ -14755,7 +14755,7 @@ float bot_ai::_getItemGearStatScore(ItemTemplate const* iproto, uint8 forslot, I
             if (ssd->StatID[i] < 0)
                 continue;
             statType = ssd->StatID[i];
-            val = (ssv->getssdMultiplier(proto->ScalingStatValue) * ssd->Bonus[i]) / 10000;
+            val = (ssv->getssdMultiplier(proto->GetScalingStatValue()) * ssd->Bonus[i]) / 10000;
         }
         else
         {
@@ -14786,11 +14786,11 @@ float bot_ai::_getItemGearStatScore(ItemTemplate const* iproto, uint8 forslot, I
     {
         if (ssv)
         {
-            int32 extraDPS = ssv->getDPSMod(proto->ScalingStatValue);
+            int32 extraDPS = ssv->getDPSMod(proto->GetScalingStatValue());
             if (extraDPS)
             {
                 float average = extraDPS * proto->Delay / 1000.0f;
-                float mod = ssv->isTwoHand(proto->ScalingStatValue) ? 0.2f : 0.3f;
+                float mod = ssv->isTwoHand(proto->GetScalingStatValue()) ? 0.2f : 0.3f;
 
                 istats[BOT_STAT_MOD_DAMAGE_MIN] += (1.0f - mod) * average;
                 istats[BOT_STAT_MOD_DAMAGE_MAX] += (1.0f + mod) * average;
@@ -14809,8 +14809,8 @@ float bot_ai::_getItemGearStatScore(ItemTemplate const* iproto, uint8 forslot, I
 
             if (ssv)
             {
-                dpsMod = ssv->getDPSMod(proto->ScalingStatValue);
-                feral_bonus += ssv->getFeralBonus(proto->ScalingStatValue);
+                dpsMod = ssv->getDPSMod(proto->GetScalingStatValue());
+                feral_bonus += ssv->getFeralBonus(proto->GetScalingStatValue());
             }
 
             feral_bonus += proto->getFeralBonus(dpsMod);
@@ -14990,11 +14990,11 @@ void bot_ai::_castBotItemUseSpell(Item const* item, SpellCastTargets const& targ
     SpellInfo const* spellInfo;
     for (uint8 i = 0; i != MAX_ITEM_PROTO_SPELLS; ++i)
     {
-        _Spell const& spellData = proto->Spells[i];
-        if (!spellData.SpellId || spellData.SpellTrigger != ITEM_SPELLTRIGGER_ON_USE)
+        ItemEffect const& spellData = proto->Effects[i];
+        if (!spellData.SpellID || spellData.TriggerType != ITEM_SPELLTRIGGER_ON_USE)
             continue;
 
-        spellInfo = sSpellMgr->GetSpellInfo(spellData.SpellId);
+        spellInfo = sSpellMgr->GetSpellInfo(spellData.SpellID);
         if (!spellInfo)
             continue;
 
@@ -15821,7 +15821,7 @@ void bot_ai::InitEquips()
     {
         CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_NPCBOT_EQUIP_BY_ITEM_INSTANCE);
         //        0            1                2      3         4        5      6             7                 8           9           10    11    12         13
-        //"SELECT creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, playedTime, text, guid, itemEntry, owner_guid "
+        // SELECT guid, itemEntry, creatorGuid, giftCreatorGuid, count, duration, charges, ... text, owner_guid
         //  "FROM item_instance WHERE guid IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", CONNECTION_SYNCH
 
         std::array<uint32, BOT_INVENTORY_SIZE> assigned_item_guids{};
@@ -15852,8 +15852,8 @@ void bot_ai::InitEquips()
             do
             {
                 fields2 = iiresult->Fetch();
-                uint32 itemGuidLow = fields2[11].GetUInt32();
-                uint32 itemId = fields2[12].GetUInt32();
+                uint32 itemGuidLow = fields2[0].GetUInt32();
+                uint32 itemId = fields2[1].GetUInt32();
                 Item* item = new Item;
                 ASSERT(item->LoadFromDB(itemGuidLow, ObjectGuid::Empty, fields2, itemId));
                 //gonna find where to store our new item
@@ -16173,7 +16173,7 @@ void bot_ai::_AddItemLink(Player const* forPlayer, Item const* item, std::ostrin
 //Unused
 void bot_ai::_AddQuestLink(Player const* forPlayer, Quest const* quest, std::ostringstream &str) const
 {
-    std::string questTitle = quest->GetTitle();
+    std::string questTitle = quest->GetLogTitle();
     _LocalizeQuest(forPlayer, questTitle, quest->GetQuestId());
     str << "|cFFEFFD00|Hquest:" << quest->GetQuestId() << ':' << quest->GetQuestLevel() << "|h[" << questTitle << "]|h|r";
 }
@@ -16295,9 +16295,9 @@ void bot_ai::_LocalizeQuest(Player const* forPlayer, std::string &questTitle, ui
     if (!questInfo)
         return;
 
-    if (questInfo->Title.size() > loc && !questInfo->Title[loc].empty())
+    if (questInfo->LogTitle.size() > loc && !questInfo->LogTitle[loc].empty())
     {
-        const std::string title = questInfo->Title[loc];
+        const std::string title = questInfo->LogTitle[loc];
         if (Utf8FitTo(title, wnamepart))
             questTitle = title;
     }
@@ -16823,8 +16823,8 @@ void bot_ai::OnBotOwnerSpellGo(Spell const* spell, bool ok)
             }
             if (spell->m_targets.GetSpeed() != 0)
                 targets.SetSpeed(spell->m_targets.GetSpeed());
-            if (spell->m_targets.GetElevation() != 0)
-                targets.SetElevation(spell->m_targets.GetElevation());
+            if (spell->m_targets.GetPitch() != 0)
+                targets.SetPitch(spell->m_targets.GetPitch());
             if (!spell->m_targets.GetUnitTargetGUID().IsEmpty())
             {
                 if (Unit* target = ObjectAccessor::GetUnit(*veh->GetBase(), spell->m_targets.GetUnitTargetGUID()))
@@ -16929,20 +16929,20 @@ void bot_ai::CastBotItemCombatSpell(DamageInfo const& damageInfo, Item* item, It
     {
         for (uint8 i = 0; i != MAX_ITEM_PROTO_SPELLS; ++i)
         {
-            _Spell const& spellData = proto->Spells[i];
+            ItemEffect const& spellData = proto->Effects[i];
 
             // no spell
-            if (!spellData.SpellId)
+            if (!spellData.SpellID)
                 continue;
 
             // wrong triggering type
-            if (spellData.SpellTrigger != ITEM_SPELLTRIGGER_CHANCE_ON_HIT)
+            if (spellData.TriggerType != ITEM_SPELLTRIGGER_CHANCE_ON_HIT)
                 continue;
 
-            SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellData.SpellId);
+            SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(spellData.SpellID);
             if (!spellInfo)
             {
-                //BOT_LOG_ERROR("entities.player.items", "WORLD: unknown Item spellid {}", spellData.SpellId);
+                //BOT_LOG_ERROR("entities.player.items", "WORLD: unknown Item spellid {}", spellData.SpellID);
                 continue;
             }
 

@@ -912,8 +912,7 @@ void NPCBotsDump::AppendBotEquipsData(BotStringTransaction* trans, uint32 entry)
     ASSERT(deinfo);
 
     CharacterDatabasePreparedStatement* stmt = CharacterDatabase.GetPreparedStatement(CHAR_SEL_NPCBOT_EQUIP_BY_ITEM_INSTANCE);
-    //        0            1                2      3         4        5      6             7                 8           9           10    11    12         13
-    //"SELECT creatorGuid, giftCreatorGuid, count, duration, charges, flags, enchantments, randomPropertyId, durability, playedTime, text, guid, itemEntry, owner_guid "
+    // 0..12 item_instance (guid..text), 13 owner_guid — remap below for legacy INSERT column order
     //  "FROM item_instance WHERE guid IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", CONNECTION_SYNCH
 
     for (uint8 i = 0; i != BOT_INVENTORY_SIZE; ++i)
@@ -930,6 +929,8 @@ void NPCBotsDump::AppendBotEquipsData(BotStringTransaction* trans, uint32 entry)
         << TableImportDatas[TABLE_TYPE_ITEM_INSTANCE].fieldsStr << '\n';
 
     static const uint32 item_instance_fields_count = TableImportDatas[TABLE_TYPE_ITEM_INSTANCE].paramsCount;
+    // SELECT column index for each legacy INSERT column (creatorGuid..owner_guid)
+    static const uint8 itemInstanceLoadToExportField[14] = { 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 13 };
 
     while (true)
     {
@@ -940,13 +941,14 @@ void NPCBotsDump::AppendBotEquipsData(BotStringTransaction* trans, uint32 entry)
         for (uint8 i = 0; i != item_instance_fields_count; ++i)
         {
             bool end = i == item_instance_fields_count-1;
+            Field& src = fields[itemInstanceLoadToExportField[i]];
             switch (i)
             {
                 case 4:  //charges
                 case 6:  //enchantments
                 case 10: //text
                 {
-                    char const* cstr = fields[i].GetCString();
+                    char const* cstr = src.GetCString();
                     if (!cstr)
                         AppendNULL(ss, end);
                     else
@@ -954,13 +956,13 @@ void NPCBotsDump::AppendBotEquipsData(BotStringTransaction* trans, uint32 entry)
                     break;
                 }
                 case 7:  //randomPropertyId
-                    AppendEscapedValue(ss,      int32(fields[i].GetInt16()),   end);
+                    AppendEscapedValue(ss,      int32(src.GetInt16()),   end);
                     break;
                 case 8:  //durability
-                    AppendEscapedValue(ss,     uint32(fields[i].GetUInt16()),  end);
+                    AppendEscapedValue(ss,     uint32(src.GetUInt16()),  end);
                     break;
                 default:
-                    AppendEscapedValue(ss,            fields[i].GetUInt32(),   end);
+                    AppendEscapedValue(ss,            src.GetUInt32(),   end);
                     break;
             }
         }
