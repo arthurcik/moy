@@ -288,6 +288,12 @@ public:
             }
         }
 
+        void KilledUnit(Unit* victim) override
+        {
+            if (victim->IsPlayer())
+                instance->SetData(DATA_ACHIEVEMENT_IVE_HAD_WORSE, 0);
+        }
+
         void JustDied(Unit* /*killer*/) override
         {
             DoCast(me, SPELL_KILL_CREDIT);

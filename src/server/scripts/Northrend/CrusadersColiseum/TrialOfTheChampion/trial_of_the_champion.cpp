@@ -61,6 +61,90 @@ enum Gossip
 
 #define ORIENTATION             4.714f
 
+uint32 ToC5GetSpawnEntryForInstance(uint32 entry, uint32 teamInInstance)
+{
+    if (!teamInInstance)
+        return entry;
+
+    switch (entry)
+    {
+        case VEHICLE_MOKRA_SKILLCRUSHER_MOUNT:
+            return teamInInstance == HORDE ? VEHICLE_MARSHAL_JACOB_ALERIUS_MOUNT : entry;
+        case VEHICLE_ERESSEA_DAWNSINGER_MOUNT:
+            return teamInInstance == HORDE ? VEHICLE_AMBROSE_BOLTSPARK_MOUNT : entry;
+        case VEHICLE_RUNOK_WILDMANE_MOUNT:
+            return teamInInstance == HORDE ? VEHICLE_COLOSOS_MOUNT : entry;
+        case VEHICLE_ZUL_TORE_MOUNT:
+            return teamInInstance == HORDE ? VEHICLE_EVENSONG_MOUNT : entry;
+        case VEHICLE_DEATHSTALKER_VESCERI_MOUNT:
+            return teamInInstance == HORDE ? VEHICLE_LANA_STOUTHAMMER_MOUNT : entry;
+        case VEHICLE_ORGRIMMAR_WOLF:
+            return teamInInstance == HORDE ? VEHICLE_IRONFORGE_RAM : entry;
+        case VEHICLE_SILVERMOON_HAWKSTRIDER:
+            return teamInInstance == HORDE ? VEHICLE_GNOMEREGAN_MECHANOSTRIDER : entry;
+        case VEHICLE_THUNDER_BLUFF_KODO:
+            return teamInInstance == HORDE ? VEHICLE_EXODAR_ELEKK : entry;
+        case VEHICLE_DARKSPEAR_RAPTOR:
+            return teamInInstance == HORDE ? VEHICLE_DARNASSIA_NIGHTSABER : entry;
+        case VEHICLE_FORSAKE_WARHORSE:
+            return teamInInstance == HORDE ? VEHICLE_STORMWIND_STEED : entry;
+        default:
+            return entry;
+    }
+}
+
+namespace
+{
+    uint32 const TOC5_HOSTILE_FACTION = 14;
+
+    void ToC5PrepareUnitForCombat(Unit* unit)
+    {
+        if (!unit)
+            return;
+
+        unit->SetFaction(TOC5_HOSTILE_FACTION);
+        unit->SetImmuneToAll(false);
+        unit->SetImmuneToPC(false);
+        unit->RemoveUnitFlag(UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_IMMUNE_TO_PC | UNIT_FLAG_PACIFIED | UNIT_FLAG_UNINTERACTIBLE);
+
+        if (Creature* creature = unit->ToCreature())
+            creature->SetReactState(REACT_AGGRESSIVE);
+    }
+}
+
+void ToC5AggroAllPlayers(Creature* temp)
+{
+    if (!temp)
+        return;
+
+    Map::PlayerList const& players = temp->GetMap()->GetPlayers();
+    if (players.isEmpty())
+        return;
+
+    for (Map::PlayerList::const_iterator itr = players.begin(); itr != players.end(); ++itr)
+    {
+        Player* player = itr->GetSource();
+        if (!player || player->IsGameMaster() || !player->IsAlive())
+            continue;
+
+        ToC5PrepareUnitForCombat(temp);
+        if (temp->AI())
+            temp->AI()->AttackStart(player);
+        temp->EngageWithTarget(player);
+
+        if (Vehicle* vehicle = temp->GetVehicleKit())
+        {
+            if (Unit* passenger = vehicle->GetPassenger(0))
+            {
+                ToC5PrepareUnitForCombat(passenger);
+                if (Creature* champion = passenger->ToCreature())
+                    champion->AI()->AttackStart(player);
+            }
+        }
+        break;
+    }
+}
+
 /*######
 ## npc_announcer_toc5
 ######*/
@@ -91,6 +175,9 @@ public:
             uiPhase = 0;
             uiTimer = 0;
 
+            bGrandChampionsIntroDone = false;
+            bFirstWaveAggroed = false;
+
             me->SetReactState(REACT_PASSIVE);
             me->SetUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
             me->SetNpcFlag(UNIT_NPC_FLAG_GOSSIP);
@@ -113,6 +200,9 @@ public:
 
         uint32 uiPhase;
         uint32 uiTimer;
+
+        bool bGrandChampionsIntroDone;
+        bool bFirstWaveAggroed;
 
         ObjectGuid uiVehicle1GUID;
         ObjectGuid uiVehicle2GUID;
@@ -140,10 +230,15 @@ public:
                     NextStep(10000, false, 1);
                     break;
                 case DATA_IN_POSITION: //movement done.
+                    if (bGrandChampionsIntroDone)
+                        break;
+                    bGrandChampionsIntroDone = true;
+
+                    me->GetMotionMaster()->Clear();
                     me->GetMotionMaster()->MovePoint(1, 735.81f, 661.92f, 412.39f);
-                    if (GameObject* go = ObjectAccessor::GetGameObject(*me, instance->GetGuidData(DATA_MAIN_GATE)))
-                        instance->HandleGameObject(go->GetGUID(), false);
-                    NextStep(10000, false, 3);
+                    if (instance)
+                        instance->SetData(DATA_CLOSE_ARENA_GATES, 0);
+                    NextStep(8000, false, 3);
                     break;
                 case DATA_LESSER_CHAMPIONS_DEFEATED:
                 {
@@ -163,7 +258,7 @@ public:
 
                         for (GuidList::const_iterator itr = TempList.begin(); itr != TempList.end(); ++itr)
                             if (Creature* summon = ObjectAccessor::GetCreature(*me, *itr))
-                                AggroAllPlayers(summon);
+                                ToC5AggroAllPlayers(summon);
                     }else if (uiLesserChampions == 9)
                         StartGrandChampionsAttack();
 
@@ -180,9 +275,9 @@ public:
 
             if (pGrandChampion1 && pGrandChampion2 && pGrandChampion3)
             {
-                AggroAllPlayers(pGrandChampion1);
-                AggroAllPlayers(pGrandChampion2);
-                AggroAllPlayers(pGrandChampion3);
+                ToC5AggroAllPlayers(pGrandChampion1);
+                ToC5AggroAllPlayers(pGrandChampion2);
+                ToC5AggroAllPlayers(pGrandChampion3);
             }
         }
 
@@ -225,6 +320,14 @@ public:
                 default:
                     return;
             }
+
+            uint32 teamInInstance = 0;
+            if (Map::PlayerList const& players = me->GetMap()->GetPlayers(); !players.isEmpty())
+                if (Player* player = players.begin()->GetSource())
+                    teamInInstance = player->GetTeam();
+
+            VEHICLE_TO_SUMMON1 = ToC5GetSpawnEntryForInstance(VEHICLE_TO_SUMMON1, teamInInstance);
+            VEHICLE_TO_SUMMON2 = ToC5GetSpawnEntryForInstance(VEHICLE_TO_SUMMON2, teamInInstance);
 
             if (Creature* pBoss = me->SummonCreature(VEHICLE_TO_SUMMON1, SpawnPosition))
             {
@@ -274,6 +377,8 @@ public:
                 {
                     if (Creature* pAdd = me->SummonCreature(VEHICLE_TO_SUMMON2, SpawnPosition, TEMPSUMMON_CORPSE_DESPAWN))
                     {
+                        ToC5AssignLesserChampionAI(pAdd);
+
                         switch (uiSummonTimes)
                         {
                             case 1:
@@ -371,30 +476,6 @@ public:
             }
         }
 
-        void AggroAllPlayers(Creature* temp)
-        {
-            Map::PlayerList const& PlList = me->GetMap()->GetPlayers();
-            if (PlList.isEmpty())
-                return;
-
-            for (Map::PlayerList::const_iterator i = PlList.begin(); i != PlList.end(); ++i)
-            {
-                if (Player* player = i->GetSource())
-                {
-                    if (player->IsGameMaster())
-                        continue;
-
-                    if (player->IsAlive())
-                    {
-                        temp->SetHomePosition(me->GetPositionX(), me->GetPositionY(), me->GetPositionZ(), me->GetOrientation());
-                        temp->RemoveUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
-                        temp->SetReactState(REACT_AGGRESSIVE);
-                        AddThreat(player, 0.0f, temp);
-                    }
-                }
-            }
-        }
-
        void UpdateAI(uint32 uiDiff) override
         {
             ScriptedAI::UpdateAI(uiDiff);
@@ -409,16 +490,24 @@ public:
                         break;
                     case 2:
                         DoSummonGrandChampion(uiThirdBoss);
-                        NextStep(0, false);
+                        NextStep(22000, false, 4);
                         break;
                     case 3:
-                        if (!Champion1List.empty())
+                        if (!bFirstWaveAggroed)
                         {
                             for (GuidList::const_iterator itr = Champion1List.begin(); itr != Champion1List.end(); ++itr)
                                 if (Creature* summon = ObjectAccessor::GetCreature(*me, *itr))
-                                    AggroAllPlayers(summon);
-                            NextStep(0, false);
+                                    ToC5AggroAllPlayers(summon);
+                            bFirstWaveAggroed = true;
                         }
+                        uiPhase = 99;
+                        uiTimer = 0;
+                        break;
+                    case 4:
+                        if (!bGrandChampionsIntroDone)
+                            SetData(DATA_IN_POSITION, 0);
+                        uiPhase = 99;
+                        uiTimer = 0;
                         break;
                 }
             } else uiTimer -= uiDiff;

@@ -31,6 +31,26 @@ EndScriptData */
 #include "trial_of_the_champion.h"
 #include "Vehicle.h"
 
+bool IsToc5LesserChampionMountEntry(uint32 entry)
+{
+    switch (entry)
+    {
+        case VEHICLE_DARNASSIA_NIGHTSABER:
+        case VEHICLE_EXODAR_ELEKK:
+        case VEHICLE_STORMWIND_STEED:
+        case VEHICLE_GNOMEREGAN_MECHANOSTRIDER:
+        case VEHICLE_IRONFORGE_RAM:
+        case VEHICLE_FORSAKE_WARHORSE:
+        case VEHICLE_THUNDER_BLUFF_KODO:
+        case VEHICLE_ORGRIMMAR_WOLF:
+        case VEHICLE_SILVERMOON_HAWKSTRIDER:
+        case VEHICLE_DARKSPEAR_RAPTOR:
+            return true;
+        default:
+            return false;
+    }
+}
+
 enum Spells
 {
     //Vehicle
@@ -94,31 +114,6 @@ const Point MovementPoint[] =
   {750.23f, 618.35f, 411.09f}
 };
 */
-void AggroAllPlayers(Creature* temp)
-{
-    Map::PlayerList const& PlList = temp->GetMap()->GetPlayers();
-
-    if (PlList.isEmpty())
-            return;
-
-    for (Map::PlayerList::const_iterator i = PlList.begin(); i != PlList.end(); ++i)
-    {
-        if (Player* player = i->GetSource())
-        {
-            if (player->IsGameMaster())
-                continue;
-
-            if (player->IsAlive())
-            {
-                temp->RemoveUnitFlag(UNIT_FLAG_NON_ATTACKABLE);
-                temp->SetImmuneToPC(true);
-                temp->SetReactState(REACT_AGGRESSIVE);
-                temp->EngageWithTarget(player);
-            }
-        }
-    }
-}
-
 bool GrandChampionsOutVehicle(Creature* me)
 {
     InstanceScript* instance = me->GetInstanceScript();
@@ -211,16 +206,55 @@ public:
                 Start(false);
         }
 
+        void NotifyAnnouncerLesserChampionDefeated()
+        {
+            if (!instance)
+                return;
+
+            if (Creature* announcer = ObjectAccessor::GetCreature(*me, instance->GetGuidData(DATA_ANNOUNCER)))
+                if (announcer->AI())
+                    announcer->AI()->SetData(DATA_LESSER_CHAMPIONS_DEFEATED, 0);
+        }
+
+        void NotifyVehiclePathFinished()
+        {
+            if (instance)
+                instance->SetData(DATA_MOVEMENT_DONE, 0);
+        }
+
+        void JustDied(Unit* killer) override
+        {
+            EscortAI::JustDied(killer);
+
+            if (IsToc5LesserChampionMountEntry(me->GetEntry()))
+                NotifyAnnouncerLesserChampionDefeated();
+        }
+
+        void MovementInform(uint32 type, uint32 pointId) override
+        {
+            EscortAI::MovementInform(type, pointId);
+
+            if (type != WAYPOINT_MOTION_TYPE || !instance)
+                return;
+
+            uint32 const lastPoint = (uiWaypointPath == 1) ? 3u : 2u;
+            if (pointId == lastPoint)
+                NotifyVehiclePathFinished();
+        }
+
         void WaypointReached(uint32 waypointId, uint32 /*pathId*/) override
         {
             switch (waypointId)
             {
                 case 2:
                     if (uiWaypointPath == 3 || uiWaypointPath == 2)
-                        instance->SetData(DATA_MOVEMENT_DONE, instance->GetData(DATA_MOVEMENT_DONE)+1);
+                        NotifyVehiclePathFinished();
                     break;
                 case 3:
-                    instance->SetData(DATA_MOVEMENT_DONE, instance->GetData(DATA_MOVEMENT_DONE)+1);
+                    if (uiWaypointPath == 1)
+                        NotifyVehiclePathFinished();
+                    break;
+                default:
                     break;
             }
         }
@@ -303,9 +337,23 @@ public:
 
     CreatureAI* GetAI(Creature* creature) const override
     {
-        return GetTrialOfTheChampionAI<generic_vehicleAI_toc5AI>(creature);
+        if (InstanceHasScript(creature, ToCScriptName) || creature->GetMapId() == 650)
+            return new generic_vehicleAI_toc5AI(creature);
+
+        return nullptr;
     }
 };
+
+void ToC5AssignLesserChampionAI(Creature* creature)
+{
+    if (!creature || creature->GetMapId() != 650 || !IsToc5LesserChampionMountEntry(creature->GetEntry()))
+        return;
+
+    if (creature->GetScriptName() == "generic_vehicleAI_toc5")
+        return;
+
+    creature->AIM_Initialize(new generic_vehicleAI_toc5::generic_vehicleAI_toc5AI(creature));
+}
 
 class boss_warrior_toc5 : public CreatureScript
 {
@@ -390,7 +438,7 @@ public:
             {
                 if (uiPhase == 1)
                 {
-                    AggroAllPlayers(me);
+                    ToC5AggroAllPlayers(me);
                     uiPhase = 0;
                 }
             }else uiPhaseTimer -= uiDiff;
@@ -532,7 +580,7 @@ public:
             {
                 if (uiPhase == 1)
                 {
-                    AggroAllPlayers(me);
+                    ToC5AggroAllPlayers(me);
                     uiPhase = 0;
                 }
             }else uiPhaseTimer -= uiDiff;
@@ -682,7 +730,7 @@ public:
             {
                 if (uiPhase == 1)
                 {
-                    AggroAllPlayers(me);
+                    ToC5AggroAllPlayers(me);
                     uiPhase = 0;
                 }
             }else uiPhaseTimer -= uiDiff;
@@ -833,7 +881,7 @@ public:
             {
                 if (uiPhase == 1)
                 {
-                    AggroAllPlayers(me);
+                    ToC5AggroAllPlayers(me);
                     uiPhase = 0;
                 }
             }else uiPhaseTimer -= uiDiff;
@@ -986,7 +1034,7 @@ public:
             {
                 if (uiPhase == 1)
                 {
-                    AggroAllPlayers(me);
+                    ToC5AggroAllPlayers(me);
                     uiPhase = 0;
                 }
             } else uiPhaseTimer -= uiDiff;

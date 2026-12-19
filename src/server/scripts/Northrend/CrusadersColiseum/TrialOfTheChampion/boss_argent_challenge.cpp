@@ -191,6 +191,12 @@ public:
             Initialize();
         }
 
+        void KilledUnit(Unit* victim) override
+        {
+            if (victim->IsPlayer())
+                instance->SetData(DATA_ACHIEVEMENT_IVE_HAD_WORSE, 0);
+        }
+
         void DamageTaken(Unit* /*done_by*/, uint32& damage, DamageEffectType /*damageType*/, SpellInfo const* /*spellInfo = nullptr*/) override
         {
             if (damage >= me->GetHealth())
@@ -207,6 +213,7 @@ public:
             if (MovementType != POINT_MOTION_TYPE)
                 return;
 
+            DoCast(SPELL_EADRIC_ACHIEVEMENT);
             instance->SetBossState(BOSS_ARGENT_CHALLENGE_E, DONE);
 
             me->DisappearAndDie();
@@ -319,6 +326,12 @@ public:
                 me->RemoveAura(SPELL_SHIELD);
         }
 
+        void KilledUnit(Unit* victim) override
+        {
+            if (victim->IsPlayer())
+                instance->SetData(DATA_ACHIEVEMENT_IVE_HAD_WORSE, 0);
+        }
+
         void DamageTaken(Unit* /*done_by*/, uint32& damage, DamageEffectType /*damageType*/, SpellInfo const* /*spellInfo = nullptr*/) override
         {
             if (damage >= me->GetHealth())
@@ -415,6 +428,7 @@ public:
         void JustSummoned(Creature* summon) override
         {
             MemoryGUID = summon->GetGUID();
+            instance->SetData(DATA_MEMORY_ENTRY, summon->GetEntry());
         }
     };
 

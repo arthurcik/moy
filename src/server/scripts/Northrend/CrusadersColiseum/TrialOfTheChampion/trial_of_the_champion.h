@@ -34,13 +34,22 @@ enum TCData
     DATA_LESSER_CHAMPIONS_DEFEATED,
     DATA_START,
     DATA_IN_POSITION,
-    DATA_ARGENT_SOLDIER_DEFEATED
+    DATA_ARGENT_SOLDIER_DEFEATED,
+    DATA_MEMORY_ENTRY,
+    DATA_ACHIEVEMENT_IVE_HAD_WORSE,
+    DATA_CLOSE_ARENA_GATES
+};
+
+enum TCSpells
+{
+    SPELL_GRAND_CHAMPIONS_CREDIT = 68572
 };
 
 enum TCData64
 {
     DATA_ANNOUNCER,
     DATA_MAIN_GATE,
+    DATA_ENTER_GATE,
 
     DATA_GRAND_CHAMPION_VEHICLE_1,
     DATA_GRAND_CHAMPION_VEHICLE_2,
@@ -86,6 +95,9 @@ enum TCCreatureIds
 enum TCGameObjects
 {
     GO_MAIN_GATE                = 195647,
+    GO_EAST_PORTCULLIS          = 195648,
+    GO_SOUTH_PORTCULLIS           = 195649,
+    GO_NORTH_PORTCULLIS         = 195650,
 
     GO_CHAMPIONS_LOOT           = 195709,
     GO_CHAMPIONS_LOOT_H            = 195710,
@@ -129,6 +141,17 @@ enum TCVehicles
 
     VEHICLE_BLACK_KNIGHT                            = 35491
 };
+
+class Creature;
+
+// Resolve champion / minion template for the opposing faction (summons skip InstanceScript::GetCreatureEntry).
+uint32 ToC5GetSpawnEntryForInstance(uint32 entry, uint32 teamInInstance);
+
+// Make a champion or add attackable and pull it into combat with instance players.
+void ToC5AggroAllPlayers(Creature* creature);
+
+// Wave mounts must use generic_vehicleAI_toc5 (not npc_tournament_mount VehicleAI).
+void ToC5AssignLesserChampionAI(Creature* creature);
 
 template <class AI, class T>
 inline AI* GetTrialOfTheChampionAI(T* obj)

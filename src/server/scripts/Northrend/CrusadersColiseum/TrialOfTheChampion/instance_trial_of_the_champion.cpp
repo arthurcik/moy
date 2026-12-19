@@ -34,6 +34,72 @@ EndScriptData */
 
 constexpr uint32 ToCEncounterCount = 4;
 
+enum ToCAchievements
+{
+    CRITERIA_IVE_HAD_WORSE = 11789,
+
+    NPC_MEMORY_HOGGER     = 34942,
+    NPC_MEMORY_VANCLEEF   = 35028,
+    NPC_MEMORY_MUTANUS    = 35029,
+    NPC_MEMORY_HEROD      = 35030,
+    NPC_MEMORY_LUCIFRON   = 35031,
+    NPC_MEMORY_THUNDERAAN = 35032,
+    NPC_MEMORY_CHROMAGGUS = 35033,
+    NPC_MEMORY_HAKKAR     = 35034,
+    NPC_MEMORY_VEKNILASH  = 35036,
+    NPC_MEMORY_KALITHRESH = 35037,
+    NPC_MEMORY_MALCHEZAAR = 35038,
+    NPC_MEMORY_GRUUL      = 35039,
+    NPC_MEMORY_VASHJ      = 35040,
+    NPC_MEMORY_ARCHIMONDE = 35041,
+    NPC_MEMORY_ILLIDAN    = 35042,
+    NPC_MEMORY_DELRISSA   = 35043,
+    NPC_MEMORY_ENTROPIUS  = 35044,
+    NPC_MEMORY_INGVAR     = 35045,
+    NPC_MEMORY_CYANIGOSA  = 35046,
+    NPC_MEMORY_ECK        = 35047,
+    NPC_MEMORY_ONYXIA     = 35048,
+    NPC_MEMORY_HEIGAN     = 35049,
+    NPC_MEMORY_IGNIS      = 35050,
+    NPC_MEMORY_VEZAX      = 35051,
+    NPC_MEMORY_ALGALON    = 35052,
+};
+
+struct MemoryCriteria
+{
+    uint32 criteriaId;
+    uint32 memoryEntry;
+};
+
+MemoryCriteria const MemoryCriteriaTable[] =
+{
+    { 11863, NPC_MEMORY_HOGGER },
+    { 11904, NPC_MEMORY_VANCLEEF },
+    { 11905, NPC_MEMORY_MUTANUS },
+    { 11906, NPC_MEMORY_HEROD },
+    { 11907, NPC_MEMORY_LUCIFRON },
+    { 11908, NPC_MEMORY_THUNDERAAN },
+    { 11909, NPC_MEMORY_CHROMAGGUS },
+    { 11910, NPC_MEMORY_HAKKAR },
+    { 11911, NPC_MEMORY_VEKNILASH },
+    { 11912, NPC_MEMORY_KALITHRESH },
+    { 11913, NPC_MEMORY_MALCHEZAAR },
+    { 11914, NPC_MEMORY_GRUUL },
+    { 11915, NPC_MEMORY_VASHJ },
+    { 11916, NPC_MEMORY_ARCHIMONDE },
+    { 11917, NPC_MEMORY_ILLIDAN },
+    { 11918, NPC_MEMORY_DELRISSA },
+    { 11919, NPC_MEMORY_ENTROPIUS },
+    { 11920, NPC_MEMORY_INGVAR },
+    { 11921, NPC_MEMORY_CYANIGOSA },
+    { 11922, NPC_MEMORY_ECK },
+    { 11923, NPC_MEMORY_ONYXIA },
+    { 11924, NPC_MEMORY_HEIGAN },
+    { 11925, NPC_MEMORY_IGNIS },
+    { 11926, NPC_MEMORY_VEZAX },
+    { 11927, NPC_MEMORY_ALGALON },
+};
+
 class instance_trial_of_the_champion : public InstanceMapScript
 {
 public:
@@ -56,6 +122,10 @@ public:
             teamInInstance = 0;
 
             bDone = false;
+
+            _achievementIveHadWorse = true;
+            _memoryEntry = 0;
+            _grandChampionsPositioned = false;
         }
 
         uint32 teamInInstance;
@@ -65,6 +135,9 @@ public:
 
         ObjectGuid uiAnnouncerGUID;
         ObjectGuid uiMainGateGUID;
+        ObjectGuid uiSouthPortcullisGUID;
+        ObjectGuid uiEastPortcullisGUID;
+        ObjectGuid uiNorthPortcullisGUID;
         ObjectGuid uiGrandChampionVehicle1GUID;
         ObjectGuid uiGrandChampionVehicle2GUID;
         ObjectGuid uiGrandChampionVehicle3GUID;
@@ -77,6 +150,33 @@ public:
         GuidList VehicleList;
 
         bool bDone;
+        bool _achievementIveHadWorse;
+        bool _grandChampionsPositioned;
+        uint32 _memoryEntry;
+
+        void CloseArenaGates()
+        {
+            if (!uiMainGateGUID.IsEmpty())
+                HandleGameObject(uiMainGateGUID, false);
+            if (!uiSouthPortcullisGUID.IsEmpty())
+                HandleGameObject(uiSouthPortcullisGUID, false);
+            if (!uiEastPortcullisGUID.IsEmpty())
+                HandleGameObject(uiEastPortcullisGUID, false);
+            if (!uiNorthPortcullisGUID.IsEmpty())
+                HandleGameObject(uiNorthPortcullisGUID, false);
+        }
+
+        void NotifyGrandChampionsInPosition()
+        {
+            if (_grandChampionsPositioned)
+                return;
+
+            _grandChampionsPositioned = true;
+            CloseArenaGates();
+
+            if (Creature* announcer = instance->GetCreature(uiAnnouncerGUID))
+                announcer->AI()->SetData(DATA_IN_POSITION, 0);
+        }
 
         void OnPlayerEnter(Player* player) override
         {
@@ -130,6 +230,16 @@ public:
                     return teamInInstance == HORDE ? VEHICLE_LANA_STOUTHAMMER_MOUNT : VEHICLE_DEATHSTALKER_VESCERI_MOUNT;
                 case NPC_JAEREN:
                     return teamInInstance == HORDE ? NPC_ARELAS : NPC_JAEREN;
+                case VEHICLE_ORGRIMMAR_WOLF:
+                    return teamInInstance == HORDE ? VEHICLE_IRONFORGE_RAM : entry;
+                case VEHICLE_SILVERMOON_HAWKSTRIDER:
+                    return teamInInstance == HORDE ? VEHICLE_GNOMEREGAN_MECHANOSTRIDER : entry;
+                case VEHICLE_THUNDER_BLUFF_KODO:
+                    return teamInInstance == HORDE ? VEHICLE_EXODAR_ELEKK : entry;
+                case VEHICLE_DARKSPEAR_RAPTOR:
+                    return teamInInstance == HORDE ? VEHICLE_DARNASSIA_NIGHTSABER : entry;
+                case VEHICLE_FORSAKE_WARHORSE:
+                    return teamInInstance == HORDE ? VEHICLE_STORMWIND_STEED : entry;
                 default:
                     return entry;
             }
@@ -141,6 +251,19 @@ public:
             {
                 case GO_MAIN_GATE:
                     uiMainGateGUID = go->GetGUID();
+                    HandleGameObject(go->GetGUID(), false, go);
+                    break;
+                case GO_SOUTH_PORTCULLIS:
+                case GO_EAST_PORTCULLIS:
+                    if (go->GetEntry() == GO_SOUTH_PORTCULLIS)
+                        uiSouthPortcullisGUID = go->GetGUID();
+                    else
+                        uiEastPortcullisGUID = go->GetGUID();
+                    HandleGameObject(go->GetGUID(), false, go);
+                    break;
+                case GO_NORTH_PORTCULLIS:
+                    uiNorthPortcullisGUID = go->GetGUID();
+                    HandleGameObject(go->GetGUID(), true, go);
                     break;
                 case GO_CHAMPIONS_LOOT:
                 case GO_CHAMPIONS_LOOT_H:
@@ -170,10 +293,14 @@ public:
                         {
                             if (Creature* pAnnouncer = instance->GetCreature(uiAnnouncerGUID))
                             {
+                                pAnnouncer->CastSpell(nullptr, SPELL_GRAND_CHAMPIONS_CREDIT, true);
                                 pAnnouncer->GetMotionMaster()->MovePoint(0, 748.309f, 619.487f, 411.171f);
                                 pAnnouncer->SetNpcFlag(UNIT_NPC_FLAG_GOSSIP);
                                 pAnnouncer->SummonGameObject(instance->IsHeroic() ? GO_CHAMPIONS_LOOT_H : GO_CHAMPIONS_LOOT, 746.59f, 618.49f, 411.09f, 1.42f, QuaternionData(), 25h);
                             }
+
+                            if (instance->IsHeroic())
+                                instance->ToInstanceMap()->PermBindAllPlayers();
                         }
                     }
                     break;
@@ -199,6 +326,15 @@ public:
                         }
                     }
                     break;
+                case BOSS_BLACK_KNIGHT:
+                    if (state == NOT_STARTED)
+                        _achievementIveHadWorse = true;
+                    else if (state == DONE)
+                    {
+                        if (Creature* pAnnouncer = instance->GetCreature(uiAnnouncerGUID))
+                            pAnnouncer->SetNpcFlag(UNIT_NPC_FLAG_GOSSIP);
+                    }
+                    break;
             }
             return true;
         }
@@ -207,13 +343,18 @@ public:
         {
             switch (uiType)
             {
+                case DATA_MEMORY_ENTRY:
+                    _memoryEntry = uiData;
+                    break;
+                case DATA_ACHIEVEMENT_IVE_HAD_WORSE:
+                    if (_achievementIveHadWorse)
+                        _achievementIveHadWorse = false;
+                    break;
                 case DATA_MOVEMENT_DONE:
-                    uiMovementDone = uiData;
-                    if (uiMovementDone == 3)
-                    {
-                        if (Creature* pAnnouncer =  instance->GetCreature(uiAnnouncerGUID))
-                            pAnnouncer->AI()->SetData(DATA_IN_POSITION, 0);
-                    }
+                    if (uiMovementDone < 3)
+                        ++uiMovementDone;
+                    if (uiMovementDone >= 3)
+                        NotifyGrandChampionsInPosition();
                     break;
                 case DATA_ARGENT_SOLDIER_DEFEATED:
                     uiArgentSoldierDeaths = uiData;
@@ -226,6 +367,9 @@ public:
                             pBoss->SetReactState(REACT_AGGRESSIVE);
                         }
                     }
+                    break;
+                case DATA_CLOSE_ARENA_GATES:
+                    CloseArenaGates();
                     break;
             }
 
@@ -250,10 +394,14 @@ public:
             {
                 case DATA_ANNOUNCER: return uiAnnouncerGUID;
                 case DATA_MAIN_GATE: return uiMainGateGUID;
+                case DATA_ENTER_GATE: return uiNorthPortcullisGUID;
 
                 case DATA_GRAND_CHAMPION_1: return uiGrandChampion1GUID;
                 case DATA_GRAND_CHAMPION_2: return uiGrandChampion2GUID;
                 case DATA_GRAND_CHAMPION_3: return uiGrandChampion3GUID;
+                case DATA_GRAND_CHAMPION_VEHICLE_1: return uiGrandChampionVehicle1GUID;
+                case DATA_GRAND_CHAMPION_VEHICLE_2: return uiGrandChampionVehicle2GUID;
+                case DATA_GRAND_CHAMPION_VEHICLE_3: return uiGrandChampionVehicle3GUID;
             }
 
             return ObjectGuid::Empty;
@@ -272,7 +420,28 @@ public:
                 case DATA_GRAND_CHAMPION_3:
                     uiGrandChampion3GUID = uiData;
                     break;
+                case DATA_GRAND_CHAMPION_VEHICLE_1:
+                    uiGrandChampionVehicle1GUID = uiData;
+                    break;
+                case DATA_GRAND_CHAMPION_VEHICLE_2:
+                    uiGrandChampionVehicle2GUID = uiData;
+                    break;
+                case DATA_GRAND_CHAMPION_VEHICLE_3:
+                    uiGrandChampionVehicle3GUID = uiData;
+                    break;
             }
+        }
+
+        bool CheckAchievementCriteriaMeet(uint32 criteriaId, Player const* /*source*/, Unit const* /*target*/, uint32 /*miscValue1*/) override
+        {
+            if (criteriaId == CRITERIA_IVE_HAD_WORSE)
+                return _achievementIveHadWorse;
+
+            for (MemoryCriteria const& memory : MemoryCriteriaTable)
+                if (memory.criteriaId == criteriaId)
+                    return _memoryEntry == memory.memoryEntry;
+
+            return false;
         }
 
         void WriteSaveDataMore(std::ostringstream& stream) override
