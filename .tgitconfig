@@ -1,0 +1,4 @@
+[hook "precommit"]
+	cmdline = z\\unset-hooks.cmd
+	wait = true
+	show = true
